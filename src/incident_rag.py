@@ -22,27 +22,27 @@ class OpsNote:
 OPS_KNOWLEDGE_BASE: List[OpsNote] = [
     OpsNote(
         note_id="ops_severe_storm",
-        title="Severe Weather / Storm Shutdown Protocol (e.g., Hurricane Sandy Oct 2012)",
-        context="Heavy rain, snow, high windspeed, or severe weather warning causes 70-99% demand drop.",
-        action="Pause automated bike-rebalancing trucks, secure docking stations, and exclude storm days from forecasting baselines.",
+        title="Severe Weather / Sudden Outage Shutdown Protocol",
+        context="Heavy rain, snow, high windspeed, or severe drop causes 70-99% demand drop.",
+        action="Pause automated rebalancing/fulfillment, audit upstream outages, and exclude extreme shock days from forecasting baselines.",
     ),
     OpsNote(
         note_id="ops_rain_commute",
-        title="Light Rain / Mist Commuter Substitution Dip",
-        context="Light rain or mist (weathersit 2 or 3) lowers casual rides sharply while registered commuters shift partially to transit.",
-        action="Reduce midday leisure station refills and shift fleet maintenance windows to rainy days.",
+        title="Moderate Demand Dip / Substitution Shift",
+        context="Light rain, mist, or mid-week dip lowers discretionary demand while core traffic shifts.",
+        action="Reduce excess capacity/staffing temporarily and shift routine maintenance windows to low-demand days.",
     ),
     OpsNote(
         note_id="ops_holiday_surge",
-        title="Holiday & Weekend Leisure Demand Spike",
-        context="Holiday or clear weekend weather triggers a sudden positive demand spike driven by casual riders.",
-        action="Pre-stage bikes near parks, waterfronts, and tourist hubs before 10:00 AM and alert field rebalancing crews.",
+        title="Holiday & Peak Demand Spike Readiness",
+        context="Holiday, promotion, or clear weekend triggers a sudden positive demand spike.",
+        action="Pre-stage inventory/capacity near high-traffic hubs before peak hours and alert field operations crews.",
     ),
     OpsNote(
         note_id="ops_winter_chill",
-        title="Cold Snap / Extreme Weather Commuter Contraction",
-        context="Sharp temperature drop or cold winter snap reduces overall ridership below rolling baseline.",
-        action="Scale down active fleet size temporarily and run winter commuter pass retention reminders.",
+        title="Seasonal / Cold Snap Contraction Plan",
+        context="Sharp temperature drop or seasonal slowdown reduces overall volume below rolling baseline.",
+        action="Scale down active fleet/capacity temporarily and trigger targeted customer reactivation campaigns.",
     ),
 ]
 
@@ -71,8 +71,8 @@ class IncidentRAG:
 
     def generate_brief(self, row: pd.Series) -> dict:
         query = (
-            f"{row['anomaly_type']} {row['weather_label']} {row['season_name']} "
-            f"holiday={int(row['holiday'])} temp={row['temp_c']} wind={row['windspeed']}"
+            f"{row.get('anomaly_type', '')} {row.get('weather_label', '')} {row.get('season_name', '')} "
+            f"holiday={int(row.get('holiday', 0))} temp={row.get('temp_c', 0)} wind={row.get('windspeed', 0)}"
         )
         hits = self.retrieve(query, top_k=2)
         retrieved = [
@@ -85,9 +85,9 @@ class IncidentRAG:
             ctx = "\n".join(f"- {r['title']}: {r['action']}" for r in retrieved)
             prompt = (
                 "You are an Operations Analytics Lead.\n"
-                f"Date: {date_str} | Type: {row['anomaly_type']} | Actual Rides: {int(row['cnt']):,} "
-                f"(Expected: {int(row['expected_cnt']):,}, Deviation: {row['pct_deviation']:+.1f}%, Z={row['z_score']})\n"
-                f"Conditions: {row['weather_label']}, Temp={row['temp_c']}C, Humidity={row['humidity_pct']}%, Holiday={bool(row['holiday'])}\n\n"
+                f"Date: {date_str} | Type: {row['anomaly_type']} | Actual: {row['cnt']:,.1f} "
+                f"(Expected: {row['expected_cnt']:,.1f}, Deviation: {row['pct_deviation']:+.1f}%, Z={row['z_score']})\n"
+                f"Conditions: {row.get('weather_label', 'N/A')}, Season={row.get('season_name', 'N/A')}\n\n"
                 f"Retrieved Playbooks:\n{ctx}\n\n"
                 "Write a 3-bullet executive incident brief (Root Cause, Impact, Recommended Ops Action)."
             )
@@ -100,10 +100,9 @@ class IncidentRAG:
 
         brief = (
             f"**Incident Brief — {date_str} ({row['anomaly_type']})**\n"
-            f"- **Impact:** Recorded **{int(row['cnt']):,}** rides vs. **{int(row['expected_cnt']):,}** expected "
+            f"- **Impact:** Recorded **{row['cnt']:,.1f}** vs. **{row['expected_cnt']:,.1f}** expected "
             f"(**{row['pct_deviation']:+.1f}%**, Z-score `{row['z_score']}`).\n"
-            f"- **Conditions:** {row['weather_label']}, {row['temp_c']}°C, {row['humidity_pct']}% humidity "
-            f"({'Holiday' if row['holiday'] else 'Non-holiday'}).\n"
+            f"- **Context:** {row.get('weather_label', 'Custom Metric')} | Season: {row.get('season_name', 'N/A')}.\n"
             f"- **Recommended Action ({retrieved[0]['title']}):** {retrieved[0]['action']}"
         )
         return {"mode": "offline_fallback", "playbooks": retrieved, "brief": brief}
