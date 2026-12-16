@@ -1,6 +1,8 @@
 """Tests for Project 3: UCI Bike Sharing + Custom Upload, Anomaly Detection, t-tests, and RAG."""
 
 import io
+
+import duckdb
 import pandas as pd
 import pytest
 
@@ -17,9 +19,16 @@ from src.incident_rag import IncidentRAG
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_ops():
-    counts = build_ops_warehouse(db_path=DB_PATH)
-    assert counts["daily_rows"] == 731
-    assert counts["hourly_rows"] == 17379
+    # Use the committed warehouse when it exists, so tests run offline and in CI;
+    # rebuild from the UCI download only when it is missing.
+    if not DB_PATH.exists():
+        build_ops_warehouse(db_path=DB_PATH)
+    con = duckdb.connect(str(DB_PATH), read_only=True)
+    daily_rows = con.execute("SELECT COUNT(*) FROM daily_rides").fetchone()[0]
+    hourly_rows = con.execute("SELECT COUNT(*) FROM hourly_rides").fetchone()[0]
+    con.close()
+    assert daily_rows == 731
+    assert hourly_rows == 17379
 
 
 def test_detects_hurricane_sandy_anomaly():
@@ -28,6 +37,17 @@ def test_detects_hurricane_sandy_anomaly():
     assert bool(sandy["is_anomaly"]) is True
     assert sandy["anomaly_type"] == "Demand Drop"
     assert sandy["cnt"] == 22
+    assert sandy["pct_deviation"] == -99.7
+
+
+def test_resume_numbers_match_code():
+    """The numbers quoted in the README and resume come straight from this code."""
+    df = detect_daily_anomalies(DB_PATH)
+    assert int(df["is_anomaly"].sum()) == 65
+    assert int(df["cnt"].sum()) == 3_292_679
+    res = run_statistical_tests(DB_PATH)
+    assert res["casual_weekend_vs_workday"]["lift_pct"] == 126.0
+    assert res["weather_clear_vs_rain"]["drop_pct"] == 63.0
 
 
 def test_statistical_hypothesis_tests_are_significant():
