@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-import json
 import os
 import tempfile
 import uuid
@@ -70,20 +69,14 @@ with st.sidebar:
     dataset_label = "Real UCI Capital Bikeshare Dataset (3.29M+ rides)"
 
     hist_dir = Path(tempfile.gettempdir()) / "ops_rag_uploads"
-    hist_file = hist_dir / "upload_history.json"
 
+    # Upload history lives in this visitor's own session, so visitors never see each other's files.
     def _load_ops_history() -> list[dict]:
-        if not hist_file.exists():
-            return []
-        try:
-            items = json.loads(hist_file.read_text())
-            return [h for h in items if Path(h["db_path"]).exists()]
-        except Exception:
-            return []
+        items = st.session_state.get("ops_upload_history", [])
+        return [h for h in items if Path(h["db_path"]).exists()]
 
     def _save_ops_history(items: list[dict]) -> None:
-        hist_dir.mkdir(parents=True, exist_ok=True)
-        hist_file.write_text(json.dumps(items[:15], indent=2))
+        st.session_state["ops_upload_history"] = items[:15]
 
     if data_mode == "Upload Your Own CSV / Excel":
         uploaded = st.file_uploader("Upload a daily/time-series .csv or .xlsx", type=["csv", "xlsx"])

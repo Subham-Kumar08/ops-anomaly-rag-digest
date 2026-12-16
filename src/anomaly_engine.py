@@ -106,7 +106,7 @@ def build_custom_ops_warehouse(
         .sum()
         .sort_values("dteday")
     )
-    daily["workingday"] = (daily["dteday"].dt.dayofweek < 5).astype(int)
+    daily["workingday"] = (daily["dteday"].dt.day_of_week < 5).astype(int)
     daily["holiday"] = 0
     daily["weather_label"] = "Custom Uploaded Metric"
     daily["season_name"] = daily["dteday"].dt.month.map(
